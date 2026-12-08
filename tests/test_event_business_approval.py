@@ -164,3 +164,24 @@ def test_pdf_builder_one_page_per_section(tmp_path):
     data = out.read_bytes()
     assert data.startswith(b"%PDF")
     assert len(re.findall(rb"/Type\s*/Page(?!s)", data)) == 2
+
+
+def test_pdf_builder_requires_seven_signatories(tmp_path):
+    pytest.importorskip("reportlab")
+    pytest.importorskip("yaml")
+    openpyxl = pytest.importorskip("openpyxl")
+    pdf = load("make_approval_pdf")
+    wb = openpyxl.Workbook()
+    wb.active.title = "Approval - Revenue"
+    wb.active.append(["", "ZONATION", "AMOUNT"])
+    src = tmp_path / "demo.xlsx"
+    wb.save(src)
+    out = tmp_path / "out.pdf"
+    with pytest.raises(SystemExit):
+        pdf.main([str(src), str(out)])  # --config is required
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text("signatories:\n" + "".join(
+        f"  - {{role: R, name: N{i}, title: T}}\n" for i in range(6)))
+    assert pdf.main([str(src), str(out), "--config", str(cfg)]) == 2
+    assert not out.exists()
+

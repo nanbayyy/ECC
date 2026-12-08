@@ -4,6 +4,8 @@
 Usage:
   make_approval_pdf.py EXPORT.xlsx OUT.pdf --config event-os.config.yaml [--logo logo.png]
 
+The config must list exactly 7 signatories; the builder stops otherwise.
+
 Reads sheets "Approval - Revenue", "Approval - Expense", "Approval - Venue
 Calculation", "Approval - PNL", "Approval - Cashflow" (missing sheets are
 skipped with a warning) with openpyxl data_only=True, so formulas must have
@@ -220,13 +222,16 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("xlsx")
     ap.add_argument("out")
-    ap.add_argument("--config")
+    ap.add_argument("--config", required=True,
+                    help="event-os.config.yaml with exactly 7 signatories")
     ap.add_argument("--logo", help="logo image path; overrides org.logo_file")
     args = ap.parse_args(argv)
     config = load_config(args.config)
     logo = args.logo or config.get("org", {}).get("logo_file")
-    if config and len(config.get("signatories", [])) != 7:
-        print("WARNING: config should list exactly 7 signatories", file=sys.stderr)
+    count = len(config.get("signatories") or [])
+    if count != 7:
+        print(f"ERROR: config must list exactly 7 signatories, found {count}", file=sys.stderr)
+        return 2
     missing = build(args.xlsx, args.out, config, logo)
     for sheet in missing:
         print(f"WARNING: sheet '{sheet}' not found, skipped", file=sys.stderr)
