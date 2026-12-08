@@ -1,0 +1,145 @@
+"""Regressions for the event approval calculator and PDF builder."""
+
+import importlib.util
+import re
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/event-business-approval/scripts"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+calc = load("approval_calc")
+
+
+def test_venue_optimist_matches_reference_layout():
+    # Publish rate 400 jt, disc 60% -> 160 jt/day; loading 50% -> 80 jt.
+    out = calc.venue_scenarios(400_000_000, show_days=3, loading_days=1)
+    assert out["optimist"]["daily_rate"] == 160_000_000
+    assert out["optimist"]["loading"] == 80_000_000
+    assert out["optimist"]["showdays"] == 480_000_000
+    assert out["optimist"]["dismantle"] == 0
+    assert out["pesimist"]["daily_rate"] < out["moderate"]["daily_rate"] < out["optimist"]["daily_rate"]
+
+
+def test_agency_fee_is_five_percent_of_leased_space():
+    assert calc.agency_fee(1_500_000_000) == 75_000_000
+
+
+def test_injection_split_sums_exactly():
+    out = calc.injection_split(1_000_000_001, {"organizer": 0.6, "partner": 0.4})
+    assert out["total"] == 200_000_000
+    assert out["organizer"] + out["partner"] == out["total"]
+
+
+def test_pnl_scenarios_and_bep():
+    out = calc.pnl_scenarios(2_000, 1_200, {"organizer": 0.5, "partner": 0.5})
+    assert out["optimist"]["profit"] == 800
+    assert out["pesimist"]["profit"] == -200
+    assert calc.bep_revenue_pct(2_000, 1_200) == pytest.approx(0.6)
+
+
+def test_cashflow_percentages_last_month_is_remainder():
+    pcts = calc.cashflow_percentages([1, 1, 1])
+    assert sum(pcts) == pytest.approx(1.0)
+    assert pcts[-1] == pytest.approx(1 - pcts[0] - pcts[1])
+
+
+def test_fit_line():
+    assert calc.fit_line(480_000_000, 1, 3) == 160_000_000
+    assert calc.fit_line(100, 1, 3) is None
+
+
+def test_rupiah_format():
+    assert calc.rupiah(2_000_000_000) == "Rp 2.000.000.000"
+    assert calc.rupiah(-5_000) == "(Rp 5.000)"
+
+
+def valid_numbers():
+    return {
+        "leased_space_total": 200_000_000,
+        "revenue_total": 300_000_000,
+        "expense": [
+            {"category": "A", "name": "Venue", "amount": 150_000_000,
+             "lines": [{"description": "Showdays", "qty": 1, "freq": 3,
+                        "price": 50_000_000, "subtotal": 150_000_000}]},
+            {"category": "B", "name": "Sales", "amount": 10_000_000,
+             "lines": [{"description": "Agency Fee Exhibitor & Sponsor", "qty": 1,
+                        "freq": 1, "price": 10_000_000, "subtotal": 10_000_000}]},
+        ],
+        "expense_total": 160_000_000,
+        "share": {"organizer": 0.6, "partner": 0.4},
+        "pnl_sharing": {"organizer": 84_000_000, "partner": 56_000_000},
+        "cashflow": {"months": ["Jan", "Feb"], "cash_in": [0, 300],
+                     "cash_out": [100, 60], "injection": [100, 0]},
+    }
+
+
+def test_check_passes_on_consistent_pack():
+    assert calc.check(valid_numbers()) == []
+
+
+def test_check_reports_each_inconsistency():
+    numbers = valid_numbers()
+    numbers["expense"][0]["lines"][0]["subtotal"] = 140_000_000
+    numbers["expense"][1]["lines"][0]["subtotal"] = 9_000_000
+    numbers["pnl_sharing"]["partner"] = 1
+    numbers["cashflow"]["injection"] = [0, 0]
+    errors = "\n".join(calc.check(numbers))
+    assert "qty x freq x price" in errors
+    assert "Agency fee" in errors
+    assert "P&L sharing" in errors
+    assert "Cashflow negative in Jan" in errors
+
+
+def test_cli_check_exit_codes(tmp_path):
+    import json
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(valid_numbers()))
+    assert calc.main(["check", str(good)]) == 0
+    bad_numbers = valid_numbers()
+    bad_numbers["expense_total"] = 1
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(bad_numbers))
+    assert calc.main(["check", str(bad)]) == 1
+
+
+def test_pdf_builder_one_page_per_section(tmp_path):
+    pytest.importorskip("reportlab")
+    openpyxl = pytest.importorskip("openpyxl")
+    pdf = load("make_approval_pdf")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Approval - Expense"
+    ws.append(["", "", "", "EXPENSE - DEMO"])
+    ws.append(["", "Event", ": Demo Fest"])
+    ws.append(["", "NO", "DESCRIPTION", "AMOUNT", "%"])
+    ws.append(["", "A", "Venue", 100, 1])
+    ws.append(["", "Total Expense", "", 100, 1])
+    rev = wb.create_sheet("Approval - Revenue")
+    rev.append(["", "Event", ": Demo Fest"])
+    rev.append(["", "ZONATION", "QTY", "AMOUNT"])
+    rev.append(["", "Anchor", 1, 200])
+    src = tmp_path / "demo.xlsx"
+    wb.save(src)
+
+    info, rows = pdf.read_sheet(wb["Approval - Expense"])
+    assert info["Event"] == "Demo Fest"
+    assert [pdf.row_kind(r) for r in rows] == ["header", "category", "total"]
+    assert rows[1][-1] == "100.0%"
+
+    out = tmp_path / "out.pdf"
+    config = {"signatories": [{"role": "Approved By,", "name": f"P{i}", "title": "T"}
+                              for i in range(7)]}
+    missing = pdf.build(str(src), str(out), config)
+    assert "Approval - PNL" in missing
+    data = out.read_bytes()
+    assert data.startswith(b"%PDF")
+    assert len(re.findall(rb"/Type\s*/Page(?!s)", data)) == 2

@@ -209,6 +209,7 @@ commands:
   - epic-sync
   - epic-unblock
   - epic-validate
+  - event
   - evolve
   - fastapi-review
   - feature-dev
