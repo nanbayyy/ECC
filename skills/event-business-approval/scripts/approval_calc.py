@@ -142,7 +142,7 @@ def check(numbers, tolerance=1):
         if cat.get("lines") and abs(lines_sum - cat["amount"]) > tolerance:
             errors.append(f"Category {cat['category']}: lines sum {rupiah(lines_sum)} "
                           f"!= amount {rupiah(cat['amount'])}")
-    if expense and "expense_total" in numbers:
+    if "expense_total" in numbers:
         cat_sum = sum(c["amount"] for c in expense)
         if abs(cat_sum - numbers["expense_total"]) > tolerance:
             errors.append(f"Expense categories sum {rupiah(cat_sum)} != expense_total "
@@ -151,12 +151,15 @@ def check(numbers, tolerance=1):
     if "leased_space_total" in numbers:
         rate = numbers.get("agency_fee_rate", 0.05)
         want = agency_fee(numbers["leased_space_total"], rate)
-        for cat in expense:
-            for line in cat.get("lines", []):
-                if "agency fee" in line["description"].lower() and \
-                        abs(line["subtotal"] - want) > tolerance:
-                    errors.append(f"Agency fee {rupiah(line['subtotal'])} != {rate:.0%} x "
-                                  f"leased space = {rupiah(want)}")
+        fee_lines = [line for cat in expense for line in cat.get("lines", [])
+                     if "agency fee" in line["description"].lower()]
+        if want > 0 and not fee_lines:
+            errors.append(f"Agency fee line missing: expected {rate:.0%} x leased space "
+                          f"= {rupiah(want)}")
+        for line in fee_lines:
+            if abs(line["subtotal"] - want) > tolerance:
+                errors.append(f"Agency fee {rupiah(line['subtotal'])} != {rate:.0%} x "
+                              f"leased space = {rupiah(want)}")
 
     if {"revenue_total", "expense_total", "pnl_sharing"} <= numbers.keys():
         profit = numbers["revenue_total"] - numbers["expense_total"]

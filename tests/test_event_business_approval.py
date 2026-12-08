@@ -105,6 +105,21 @@ def test_check_reports_each_inconsistency():
     assert "Cashflow negative in Jan" in errors
 
 
+def test_check_rejects_expense_total_without_categories():
+    numbers = valid_numbers()
+    numbers["expense"] = []
+    numbers.pop("leased_space_total")
+    assert any("Expense categories sum" in e for e in calc.check(numbers))
+
+
+def test_check_rejects_missing_agency_fee_line():
+    numbers = valid_numbers()
+    numbers["expense"].pop()
+    numbers["expense_total"] = 150_000_000
+    numbers["pnl_sharing"] = {"organizer": 90_000_000, "partner": 60_000_000}
+    assert any("Agency fee line missing" in e for e in calc.check(numbers))
+
+
 def test_cli_check_exit_codes(tmp_path):
     import json
     good = tmp_path / "good.json"
