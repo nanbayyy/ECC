@@ -787,6 +787,40 @@
       "stability": "beta"
     },
     {
+      "id": "event-operations",
+      "kind": "skills",
+      "description": "Event organizer operating system: multi-agent routing with per-event memory, business approval packs with a calculator and PDF builder, cost breakdowns, event decks, and quota-aware creative work.",
+      "paths": [
+        "skills/event-os",
+        "skills/event-business-approval",
+        "skills/event-cost-breakdown",
+        "skills/event-deck",
+        "skills/event-creative-workflow"
+      ],
+      "targets": [
+        "claude",
+        "claude-project",
+        "cursor",
+        "antigravity",
+        "antigravity-home",
+        "codex",
+        "copilot",
+        "opencode",
+        "codebuddy",
+        "joycode",
+        "qwen",
+        "zed"
+      ],
+      "dependencies": [
+        "platform-configs",
+        "operator-workflows",
+        "operator-desk-patterns"
+      ],
+      "defaultInstall": false,
+      "cost": "light",
+      "stability": "beta"
+    },
+    {
       "id": "ito-compute",
       "kind": "skills",
       "description": "Authenticated Itô GPU inventory, RFQ, status, device revocation, and explicitly gated node-qualification workflows through the separately installed canonical CLI.",

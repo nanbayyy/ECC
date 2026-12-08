@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "totalCommands": 99,
+  "totalCommands": 100,
   "commands": [
     {
       "command": "aside",
@@ -185,6 +185,15 @@
       "allAgents": [],
       "skills": [],
       "path": "commands/epic-validate.md"
+    },
+    {
+      "command": "event",
+      "description": "Run the Event OS multi-agent team on an event - new event, approval pack, deck, inbox, re-sync after a number change, or status.",
+      "type": "orchestration",
+      "primaryAgents": [],
+      "allAgents": [],
+      "skills": [],
+      "path": "commands/event.md"
     },
     {
       "command": "evolve",
@@ -1085,7 +1094,7 @@
     "byType": {
       "build": 2,
       "general": 12,
-      "orchestration": 12,
+      "orchestration": 13,
       "planning": 2,
       "refactoring": 1,
       "review": 16,

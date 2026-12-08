@@ -1,7 +1,7 @@
 {
   "coverage": {
-    "skills": 328,
-    "withTriggers": 43
+    "skills": 333,
+    "withTriggers": 48
   },
   "generatedAt": "2026-10-30T00:01:34.569Z",
   "id": "skill-triggers@1",
@@ -10,7 +10,7 @@
     "id": "hand-seeded",
     "source": "manual-curation-pending-regeneration"
   },
-  "registryDigest": "e1ae66afd0ca1437da7cb799d413a74a8f5171f285074c9de8bbe2630dc02265",
+  "registryDigest": "696c32d5d9860177263e829e45a847ae59ff7e281ef365491ebdd09e7abd00fc",
   "schemaVersion": 1,
   "triggers": {
     "skill:agent-runtime-gateway-smoke-test": [
@@ -164,6 +164,54 @@
       "custom error class",
       "error codes",
       "config validation"
+    ],
+    "skill:event-business-approval": [
+      "standard approval for an event",
+      "event budget approval",
+      "event P&L sharing",
+      "event cashflow sheet",
+      "venue calculation scenarios",
+      "approval memo to directors",
+      "business approval PDF",
+      "working capital injection split"
+    ],
+    "skill:event-cost-breakdown": [
+      "cost breakdown from a 3D render",
+      "event production budget",
+      "RAB event",
+      "fixed vs variable event cost",
+      "event contingency per sector",
+      "hidden costs indoor venue",
+      "hidden costs outdoor festival",
+      "check vendor quote against budget"
+    ],
+    "skill:event-creative-workflow": [
+      "event poster",
+      "social media post for an event",
+      "remove background from event photo",
+      "render brief for a booth",
+      "event banner design",
+      "short event promo video",
+      "save free Canva quota"
+    ],
+    "skill:event-deck": [
+      "sponsor deck for an event",
+      "event pitch presentation",
+      "post-event recap deck",
+      "booth concept presentation",
+      "event rate card slides",
+      "operational briefing slides",
+      "exhibitor proposal deck"
+    ],
+    "skill:event-os": [
+      "run my event end to end",
+      "new event setup",
+      "event status update",
+      "event agent team",
+      "resync event documents after a number change",
+      "event memory folder",
+      "event organizer workflow",
+      "approval-gated event email"
     ],
     "skill:evm-token-decimals": [
       "token decimals",
@@ -358,6 +406,16 @@
       "bounded concurrency mapper",
       "module boundary exports"
     ],
+    "skill:ui-canvas": [
+      "preview the component before committing",
+      "show me a mockup in the browser",
+      "ui canvas",
+      "let me resize and move elements myself",
+      "edit the mockup by hand then build it",
+      "check the design on mobile and desktop",
+      "approve the ui before you implement it",
+      "lovable style visual editing"
+    ],
     "skill:verification-loop": [
       "pre pr checks",
       "verification report",
@@ -376,17 +434,7 @@
       "yoruba bilingual ui",
       "test yoruba character preservation",
       "yoruba accents not rendering"
-    ],
-    "skill:ui-canvas": [
-      "preview the component before committing",
-      "show me a mockup in the browser",
-      "ui canvas",
-      "let me resize and move elements myself",
-      "edit the mockup by hand then build it",
-      "check the design on mobile and desktop",
-      "approve the ui before you implement it",
-      "lovable style visual editing"
     ]
   },
-  "triggersDigest": "b00be40af04a07aec545fb55cd23ca3fce77d0613ca392a3177bbc2f0238fc9c"
+  "triggersDigest": "73aa10ba9c6144975da49f3d468fd06b2cd09fbe74db61488b3ff2be3dcac0e1"
 }
