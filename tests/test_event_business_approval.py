@@ -132,7 +132,7 @@ def test_pdf_builder_one_page_per_section(tmp_path):
     rev = wb.create_sheet("Approval - Revenue")
     rev.append(["", "Event", ": Demo Fest"])
     rev.append(["", "ZONATION", "QTY", "AMOUNT"])
-    rev.append(["", "Anchor <VIP> & Co", 1, 200])
+    rev.append(["", "Booth <b>VIP & Co", 1, 200])
     src = tmp_path / "demo.xlsx"
     wb.save(src)
 
