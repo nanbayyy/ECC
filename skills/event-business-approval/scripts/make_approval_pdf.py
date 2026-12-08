@@ -18,6 +18,7 @@ import argparse
 import os
 import re
 import sys
+from xml.sax.saxutils import escape
 
 from openpyxl import load_workbook
 from reportlab.lib import colors
@@ -110,7 +111,7 @@ def row_kind(texts):
 def build_table(rows, avail_width):
     styles = {"header": CELL_H, "total": CELL_B, "category": CELL_B, "body": CELL}
     kinds = [row_kind(r) for r in rows]
-    data = [[Paragraph(t, styles[k]) for t in r] for r, k in zip(rows, kinds)]
+    data = [[Paragraph(escape(t), styles[k]) for t in r] for r, k in zip(rows, kinds)]
     ncol = len(rows[0])
     weights = [max(len(r[i]) for r in rows) + 4 for i in range(ncol)]
     widths = [avail_width * w / sum(weights) for w in weights]

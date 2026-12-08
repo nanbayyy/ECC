@@ -46,6 +46,12 @@ def test_pnl_scenarios_and_bep():
     assert calc.bep_revenue_pct(2_000, 1_200) == pytest.approx(0.6)
 
 
+def test_pnl_sharing_distributes_all_profit():
+    share = {"organizer": 1 / 3, "partner": 1 / 3, "party_3": 1 / 3}
+    for name, row in calc.pnl_scenarios(1_000, 0, share).items():
+        assert sum(row["sharing"].values()) == row["profit"], name
+
+
 def test_cashflow_percentages_last_month_is_remainder():
     pcts = calc.cashflow_percentages([1, 1, 1])
     assert sum(pcts) == pytest.approx(1.0)
@@ -126,7 +132,7 @@ def test_pdf_builder_one_page_per_section(tmp_path):
     rev = wb.create_sheet("Approval - Revenue")
     rev.append(["", "Event", ": Demo Fest"])
     rev.append(["", "ZONATION", "QTY", "AMOUNT"])
-    rev.append(["", "Anchor", 1, 200])
+    rev.append(["", "Anchor <VIP> & Co", 1, 200])
     src = tmp_path / "demo.xlsx"
     wb.save(src)
 

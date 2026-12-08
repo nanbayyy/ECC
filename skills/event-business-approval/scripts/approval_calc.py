@@ -63,14 +63,19 @@ def venue_scenarios(publish_rate, show_days, loading_days=1, halls=1,
     return result
 
 
-def injection_split(total_cost, share, rate=0.20):
-    """Working capital = rate x total cost, split by the P&L sharing ratio.
-    Rounding residue goes to the first party so the parts sum exactly."""
-    total = int(round(total_cost * rate))
+def split_amount(amount, share):
+    """Split amount by ratio; rounding residue goes to the first party so the
+    parts always sum exactly to amount."""
     parties = list(share.items())
-    parts = {name: int(total * ratio) for name, ratio in parties}
-    parts[parties[0][0]] += total - sum(parts.values())
-    return {"total": total, **parts}
+    parts = {name: int(round(amount * ratio)) for name, ratio in parties}
+    parts[parties[0][0]] += amount - sum(parts.values())
+    return parts
+
+
+def injection_split(total_cost, share, rate=0.20):
+    """Working capital = rate x total cost, split by the P&L sharing ratio."""
+    total = int(round(total_cost * rate))
+    return {"total": total, **split_amount(total, share)}
 
 
 def pnl_scenarios(revenue_total, expense_total, share, scenarios=None):
@@ -79,7 +84,7 @@ def pnl_scenarios(revenue_total, expense_total, share, scenarios=None):
     for name, pct in scenarios.items():
         revenue = int(round(revenue_total * pct))
         profit = revenue - expense_total
-        split = {party: int(round(profit * ratio)) for party, ratio in share.items()}
+        split = split_amount(profit, share)
         out[name] = {"revenue_pct": pct, "revenue": revenue,
                      "profit": profit, "sharing": split}
     return out
