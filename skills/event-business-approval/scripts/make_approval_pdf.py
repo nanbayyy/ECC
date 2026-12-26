@@ -72,12 +72,14 @@ def fmt(value, percent=False):
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, (int, float)):
+        if percent:
+            return f"{value:.1%}" if value else "-"
+        # keep decimals of small quantities (0.5 day), round money to whole rupiah;
+        # rounding first drops floating-point noise such as 100.001
+        value = round(value, 2) if abs(value) < 1000 else round(value)
         if value == 0:
             return "-"
-        if percent:
-            return f"{value:.1%}"
-        # keep decimals of small quantities (0.5 day), round money to whole rupiah
-        small = abs(value) < 1000 and abs(value - round(value)) > 1e-6
+        small = value != int(value)
         text = f"{abs(value):,.2f}".rstrip("0") if small else f"{abs(value):,.0f}"
         return f"({text})" if value < 0 else text
     if hasattr(value, "strftime"):

@@ -250,3 +250,10 @@ def test_numbers_never_wrap_in_wide_tables():
     widths = pdf.column_widths(rows, kinds, size, 770)
     assert sum(widths) <= 770.01
     assert widths[1] >= pdf.stringWidth("1,150,000,000", "Helvetica", size) + 2 * pdf.CELL_PAD
+
+
+def test_fmt_ignores_floating_point_noise():
+    pytest.importorskip("reportlab")
+    pdf = load("make_approval_pdf")
+    assert [pdf.fmt(v) for v in (100.001, 99.999, 0.001, 0.5, 2.25, -0.5)] == [
+        "100", "100", "-", "0.5", "2.25", "(0.5)"]
