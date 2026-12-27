@@ -98,6 +98,9 @@ before memo, memo before email).
 
 ### Organization config
 
+`agent.display_name` is optional: the name the team uses with the user. File
+names, agent ids, and the `/event` command stay the same.
+
 Organization data (signatories, reference file ids, logo, memo addressee,
 standard percentages) is private and lives outside this repository, in a
 local `event-os.config.yaml` copied from

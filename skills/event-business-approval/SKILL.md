@@ -67,6 +67,11 @@ Use `scripts/approval_calc.py` for every derived number (agency fee, venue
 scenarios, injection split, P&L scenarios, BEP, cashflow % and balance
 check) instead of computing in your head.
 
+After copying the reference workbook, look at every formula that points to a
+hidden or `Archive - ...` sheet (for example the P&L sharing ratio used by the
+Injection Plan) and re-point it to the visible approval sheet. Otherwise a
+changed ratio or publish rate silently keeps the old event's value.
+
 ### 2. Checks before hand-off
 
 Run `python3 scripts/approval_calc.py check <numbers.json>` and fix every
@@ -93,7 +98,9 @@ one A4 landscape PDF in order Revenue, Expense, Venue Calculation, P&L,
 Cashflow, each with header, signature block, footer `<Event> - Business
 Approval`, and page numbers. It reads the xlsx export with
 `openpyxl(data_only=True)` and detects category and total rows dynamically,
-because users edit the sheets by hand. Render page images with `pdftoppm`
+because users edit the sheets by hand. It leaves out the signature rows typed
+in the sheets, keeps every sheet except Expense on one page, and stops with an
+error when a table cell holds a formula error such as `#REF!`. Render page images with `pdftoppm`
 and look at them before sending.
 
 ### 5. Memo (Google Docs, INTEROFFICE MEMORANDUM)

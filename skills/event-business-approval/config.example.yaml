@@ -1,5 +1,7 @@
 # Copy to event-os.config.yaml outside this repository (or keep it in a
 # private Claude skill). Never commit real names, file ids, or rates.
+agent:
+  display_name: "Event OS"  # name the agent team uses with the user
 org:
   name: "<Organizer name>"
   logo_file: "<path or Drive file id of the logo>"

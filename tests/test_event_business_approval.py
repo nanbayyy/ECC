@@ -185,3 +185,75 @@ def test_pdf_builder_requires_seven_signatories(tmp_path):
     assert pdf.main([str(src), str(out), "--config", str(cfg)]) == 2
     assert not out.exists()
 
+
+def approval_sheet(openpyxl, extra_rows=()):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Approval - Expense"
+    ws.append(["#REF!"])  # =IMAGE() logo as Google exports it
+    ws.append(["Event", ": Demo Fest"])
+    ws.append(["NO", "DESCRIPTION", "QTY", "AMOUNT", "%"])
+    ws.append(["A", "Venue", None, 5000, 1])
+    ws.append([1, "Loading", 1, 5000, None])
+    ws.append([2, "Half day", 0.5, 0, None])
+    for row in extra_rows:
+        ws.append(row)
+    ws.append(["Prepared By,", "Approved By,"])
+    ws.append(["Name One", "Name Two"])
+    return wb, ws
+
+
+def test_read_sheet_keeps_quantity_one_and_drops_logo_and_signatures():
+    pytest.importorskip("reportlab")
+    openpyxl = pytest.importorskip("openpyxl")
+    pdf = load("make_approval_pdf")
+    _, ws = approval_sheet(openpyxl)
+    info, rows = pdf.read_sheet(ws)
+    assert info == {"Event": "Demo Fest"}
+    assert rows == [["NO", "DESCRIPTION", "QTY", "AMOUNT", "%"],
+                    ["A", "Venue", "", "5,000", "100.0%"],
+                    ["1", "Loading", "1", "5,000", ""],
+                    ["2", "Half day", "0.5", "-", ""]]
+
+
+def test_percent_comes_from_number_format():
+    pytest.importorskip("reportlab")
+    openpyxl = pytest.importorskip("openpyxl")
+    pdf = load("make_approval_pdf")
+    ws = openpyxl.Workbook().active
+    ws.append(["Venue Discount", 0.6, 1])
+    ws["B1"].number_format = "0.0%"
+    assert pdf.read_sheet(ws)[1] == [["Venue Discount", "60.0%", "1"]]
+
+
+def test_formula_error_in_table_stops_the_pdf(tmp_path):
+    pytest.importorskip("reportlab")
+    pytest.importorskip("yaml")
+    openpyxl = pytest.importorskip("openpyxl")
+    pdf = load("make_approval_pdf")
+    wb, _ = approval_sheet(openpyxl, [[3, "Broken", 1, "#REF!", None]])
+    src, out, cfg = tmp_path / "in.xlsx", tmp_path / "out.pdf", tmp_path / "cfg.yaml"
+    wb.save(src)
+    cfg.write_text("signatories:\n" + "".join(
+        f"  - {{role: R, name: N{i}, title: T}}\n" for i in range(7)))
+    assert pdf.main([str(src), str(out), "--config", str(cfg)]) == 2
+    assert not out.exists()
+
+
+def test_numbers_never_wrap_in_wide_tables():
+    pytest.importorskip("reportlab")
+    pdf = load("make_approval_pdf")
+    rows = [["Cash In Plan"] + ["Plan", "%"] * 9,
+            ["Leased Space Exhibitor"] + ["1,150,000,000", "100.0%"] * 9]
+    kinds = [pdf.row_kind(r) for r in rows]
+    size = next(s for s in pdf.FONT_SIZES if pdf.column_widths(rows, kinds, s, 770))
+    widths = pdf.column_widths(rows, kinds, size, 770)
+    assert sum(widths) <= 770.01
+    assert widths[1] >= pdf.stringWidth("1,150,000,000", "Helvetica", size) + 2 * pdf.CELL_PAD
+
+
+def test_fmt_ignores_floating_point_noise():
+    pytest.importorskip("reportlab")
+    pdf = load("make_approval_pdf")
+    assert [pdf.fmt(v) for v in (100.001, 99.999, 0.001, 0.5, 2.25, -0.5)] == [
+        "100", "100", "-", "0.5", "2.25", "(0.5)"]

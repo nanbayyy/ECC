@@ -24,9 +24,11 @@ from xml.sax.saxutils import escape
 
 from openpyxl import load_workbook
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import (BaseDocTemplate, Frame, NextPageTemplate, PageBreak,
                                 PageTemplate, Paragraph, Table, TableStyle)
 
@@ -48,21 +50,37 @@ HEADER_WORDS = {"NO", "DESCRIPTION", "ZONATION", "CATEGORY", "REVENUE", "QTY",
                 "AMOUNT", "PLAN", "%", "TOTAL", "CONTROL", "PRICE UNIT", "SUB TOTAL"}
 
 CELL = ParagraphStyle("cell", fontName="Helvetica", fontSize=6.5, leading=7.5)
-CELL_B = ParagraphStyle("cellb", parent=CELL, fontName="Helvetica-Bold")
-CELL_H = ParagraphStyle("cellh", parent=CELL_B, textColor=colors.white)
+FONT_SIZES = (6.5, 6, 5.5, 5)  # largest first; build_table picks what fits
+CELL_PAD = 2  # left/right padding in points
+FLOWING = {"Approval - Expense"}  # may span pages; other sheets shrink to one page
+NUMERIC = re.compile(r"-|\(?[\d.,]+%?\)?|-[\d.,]+%")
+ERROR_VALUE = re.compile(r"#(REF!|N/A|VALUE!|DIV/0!|NAME\?|NUM!|NULL!|ERROR!)")
+SIGN_ROLE = re.compile(r"(prepared|verified|acknowledged?|approved) by,?", re.IGNORECASE)
 
 
-def fmt(value):
+class SheetError(Exception):
+    """The export contains formula errors that must not reach a signed PDF."""
+
+
+def is_percent(cell):
+    return "%" in (cell.number_format or "")
+
+
+def fmt(value, percent=False):
     if value is None:
         return ""
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, (int, float)):
-        if isinstance(value, float) and abs(value) <= 1:
-            return f"{value:.1%}"
+        if percent:
+            return f"{value:.1%}" if value else "-"
+        # keep decimals of small quantities (0.5 day), round money to whole rupiah;
+        # rounding first drops floating-point noise such as 100.001
+        value = round(value, 2) if abs(value) < 1000 else round(value)
         if value == 0:
             return "-"
-        text = f"{abs(value):,.0f}"
+        small = value != int(value)
+        text = f"{abs(value):,.2f}".rstrip("0") if small else f"{abs(value):,.0f}"
         return f"({text})" if value < 0 else text
     if hasattr(value, "strftime"):
         return value.strftime("%b %Y")
@@ -70,24 +88,35 @@ def fmt(value):
 
 
 def read_sheet(ws):
-    """Return (info dict, table rows) with empty rows and columns trimmed."""
-    raw = [[c for c in row] for row in ws.iter_rows(values_only=True)]
+    """Return (info dict, table rows) with empty rows and columns trimmed.
+
+    Reading stops at the signature block typed in the sheet, because the PDF
+    draws its own on every page. Formula errors raise SheetError, except a lone
+    error above the table: that is the =IMAGE() logo, which never exports."""
     info, body, pct_cols = {}, [], set()
-    for row in raw:
-        cells = ["" if c is None else c for c in row]
-        if any(isinstance(c, str) and c.strip() == "%" for c in cells):
-            pct_cols = {i for i, c in enumerate(cells) if isinstance(c, str) and c.strip() == "%"}
-        texts = [f"{c:.1%}" if i in pct_cols and isinstance(c, (int, float))
-                 and not isinstance(c, bool) and abs(c) <= 1 else fmt(c)
-                 for i, c in enumerate(cells)]
-        if not any(texts):
+    for row in ws.iter_rows():
+        values = ["" if c.value is None else c.value for c in row]
+        marks = {i for i, v in enumerate(values) if isinstance(v, str) and v.strip() == "%"}
+        if marks:
+            pct_cols = marks
+        texts = [fmt(v, is_percent(c) or (i in pct_cols and isinstance(v, (int, float))
+                                          and abs(v) <= 1))
+                 for i, (c, v) in enumerate(zip(row, values))]
+        filled = [t for t in texts if t]
+        if not filled:
             continue
-        label = next((t for t in texts if t), "")
+        label = filled[0]
+        if any(ERROR_VALUE.match(t) for t in filled):
+            if len(filled) == 1 and not info and not body:
+                continue
+            raise SheetError(f"{ws.title} row {row[0].row}: formula error {filled}")
+        if all(SIGN_ROLE.fullmatch(t) for t in filled):
+            break
         if label in INFO_LABELS:
             value = next((t for t in texts[texts.index(label) + 1:] if t), "")
             info[label] = value.lstrip(": ").strip()
             continue
-        if len([t for t in texts if t]) == 1 and re.search(r"[A-Z]{3,}.* - ", label):
+        if len(filled) == 1 and re.search(r"[A-Z]{3,}.* - ", label):
             continue  # sheet title like "EXPENSE - EVENT NAME"; title is redrawn
         body.append(texts)
     if not body:
@@ -103,31 +132,81 @@ def row_kind(texts):
     first = filled[0] if filled else ""
     if sum(1 for t in filled if t.upper() in HEADER_WORDS) >= 2:
         return "header"
-    if first.lower().startswith(("total", "grand total", "cf balance", "profit")):
+    if first.lower().startswith(("total", "grand total", "cf balance", "cf /",
+                                 "profit", "potential profit")):
         return "total"
     if re.fullmatch(r"[A-Z]\.?", first) or re.fullmatch(r"[A-Z]\. .+", first):
         return "category"
     return "body"
 
 
-def build_table(rows, avail_width):
-    styles = {"header": CELL_H, "total": CELL_B, "category": CELL_B, "body": CELL}
-    kinds = [row_kind(r) for r in rows]
-    data = [[Paragraph(escape(t), styles[k]) for t in r] for r, k in zip(rows, kinds)]
-    ncol = len(rows[0])
-    weights = [max(len(r[i]) for r in rows) + 4 for i in range(ncol)]
-    widths = [avail_width * w / sum(weights) for w in weights]
+def column_widths(rows, kinds, size, avail_width):
+    """Widths where numbers and single words never break. Returns None when
+    they do not fit at this font size. Spare width goes to the text columns."""
+    need, wish = [], []
+    for col in range(len(rows[0])):
+        lo = hi = 0
+        for row, kind in zip(rows, kinds):
+            text = row[col]
+            if not text:
+                continue
+            font = "Helvetica" if kind == "body" else "Helvetica-Bold"
+            full = stringWidth(text, font, size)
+            hi = max(hi, full)
+            lo = max(lo, full if NUMERIC.fullmatch(text) else
+                     max(stringWidth(w, font, size) for w in text.split()))
+        need.append(lo + 2 * CELL_PAD + 1)
+        wish.append(hi + 2 * CELL_PAD + 1)
+    spare = avail_width - sum(need)
+    if spare < 0:
+        return None
+    gaps = [w - n for w, n in zip(wish, need)]
+    if sum(gaps) > spare:
+        return [n + g * spare / sum(gaps) for n, g in zip(need, gaps)]
+    extra = (spare - sum(gaps)) / len(need)
+    return [w + extra for w in wish]
+
+
+def table_at(rows, kinds, size, widths):
+    base = ParagraphStyle("c", parent=CELL, fontSize=size, leading=size + 0.9)
+    bold = ParagraphStyle("cb", parent=base, fontName="Helvetica-Bold")
+    head = ParagraphStyle("ch", parent=bold, textColor=colors.white)
+    styles = {"header": head, "total": bold, "category": bold, "body": base}
+    right = {k: ParagraphStyle(f"{k}r", parent=v, alignment=TA_RIGHT)
+             for k, v in styles.items()}
+    data = [[Paragraph(escape(t), (right if NUMERIC.fullmatch(t) else styles)[k]) for t in r]
+            for r, k in zip(rows, kinds)]
     style = [("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-             ("TOPPADDING", (0, 0), (-1, -1), 1.2),
+             ("LEFTPADDING", (0, 0), (-1, -1), CELL_PAD),
+             ("RIGHTPADDING", (0, 0), (-1, -1), CELL_PAD),
+             ("TOPPADDING", (0, 0), (-1, -1), 1),
              ("BOTTOMPADDING", (0, 0), (-1, -1), 1.2)]
     for i, kind in enumerate(kinds):
         if kind == "header":
             style.append(("BACKGROUND", (0, i), (-1, i), NAVY))
         elif kind in ("category", "total"):
             style.append(("BACKGROUND", (0, i), (-1, i), GREY))
-    table = Table(data, colWidths=widths, repeatRows=1 if kinds and kinds[0] == "header" else 0)
+    table = Table(data, colWidths=widths, repeatRows=1 if kinds[0] == "header" else 0)
     table.setStyle(TableStyle(style))
+    return table
+
+
+def build_table(rows, avail_width, max_height=None):
+    """Largest font at which numbers stay on one line and, when max_height is
+    given, the table fits one page. Falls back to the smallest font."""
+    kinds = [row_kind(r) for r in rows]
+    table = None
+    for size in FONT_SIZES:
+        widths = column_widths(rows, kinds, size, avail_width)
+        if widths is None:
+            continue
+        table = table_at(rows, kinds, size, widths)
+        if max_height is None or table.wrap(avail_width, max_height)[1] <= max_height:
+            return table
+    if table is None:  # too many columns even at the smallest size
+        ncol = len(rows[0])
+        table = table_at(rows, kinds, FONT_SIZES[-1], [avail_width / ncol] * ncol)
     return table
 
 
@@ -197,18 +276,22 @@ def build(xlsx, out, config, logo=None):
     doc = BaseDocTemplate(out, pagesize=PAGE, leftMargin=MARGIN, rightMargin=MARGIN,
                           topMargin=MARGIN, bottomMargin=MARGIN)
     templates, story, missing = [], [], []
+    sheets = {name: read_sheet(wb[name]) for name, _ in SECTIONS if name in wb.sheetnames}
+    # some sheets (Venue Calculation) carry no event block: use the first that does
+    shared = next((info for info, _ in sheets.values() if info), {})
     for sheet, title in SECTIONS:
         if sheet not in wb.sheetnames:
             missing.append(sheet)
             continue
-        info, rows = read_sheet(wb[sheet])
-        state = {"title": title, "info": info}
+        info, rows = sheets[sheet]
+        state = {"title": title, "info": {**shared, **info}}
         templates.append(PageTemplate(id=sheet, frames=[frame],
                                       onPage=make_page_drawer(state, config, logo)))
         if story:
             story += [NextPageTemplate(sheet), PageBreak()]
         if rows:
-            story.append(build_table(rows, frame._width))
+            height = None if sheet in FLOWING else frame._height - 12  # frame padding
+            story.append(build_table(rows, frame._width - 12, height))
         else:
             story.append(Paragraph("(sheet kosong)", CELL))
     if not templates:
@@ -228,11 +311,20 @@ def main(argv=None):
     args = ap.parse_args(argv)
     config = load_config(args.config)
     logo = args.logo or config.get("org", {}).get("logo_file")
+    if logo and not args.logo and not os.path.isabs(logo):
+        # org.logo_file is relative to the config file, not to the current folder
+        logo = os.path.join(os.path.dirname(os.path.abspath(args.config)), logo)
+    if logo and not os.path.exists(logo):
+        print(f"WARNING: logo not found: {logo}", file=sys.stderr)
     count = len(config.get("signatories") or [])
     if count != 7:
         print(f"ERROR: config must list exactly 7 signatories, found {count}", file=sys.stderr)
         return 2
-    missing = build(args.xlsx, args.out, config, logo)
+    try:
+        missing = build(args.xlsx, args.out, config, logo)
+    except SheetError as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        return 2
     for sheet in missing:
         print(f"WARNING: sheet '{sheet}' not found, skipped", file=sys.stderr)
     print(f"Wrote {args.out}")
