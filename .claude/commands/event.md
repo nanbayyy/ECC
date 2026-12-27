@@ -1,12 +1,13 @@
 ---
-description: Run Event OS from a Claude cloud session or project thread (no laptop) - new event, approval pack, deck, inbox, number change, or status.
+description: Run Event OS (display name Bayubisnis) from a Claude cloud session or project thread (no laptop) - new event, approval pack, deck, inbox, number change, or status.
 ---
 
 # Event OS in the cloud
 
 Follow `commands/event.md`, `agents/event-orchestrator.md`, and
 `skills/event-os/SKILL.md` in this repository for the request in `$ARGUMENTS`.
-A plain chat request ("event baru ...", "ubah diskon venue ...") counts too.
+A plain chat request ("event baru ...", "ubah diskon venue ...") counts too,
+with or without the name ("Bayubisnis, kerjakan brief event ...").
 
 Cloud differences:
 
